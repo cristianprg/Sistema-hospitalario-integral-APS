@@ -1,5 +1,5 @@
 import pg from 'pg';
-import { env } from '../config/env.js';
+import { databaseTarget, env } from '../config/env.js';
 import { initializeDatabase } from './init.js';
 import { pool } from './pool.js';
 
@@ -34,7 +34,7 @@ async function main() {
   try {
     await assertDatabaseExists();
     const seeded = await initializeDatabase();
-    console.log('[db] Esquema verificado correctamente.');
+    console.log(`[db] Esquema verificado correctamente en ${databaseTarget()}.`);
     if (seeded.usersSeeded || seeded.clinicalSeeded) {
       console.log('[db] Datos ficticios de demostración cargados.');
     }
@@ -42,7 +42,10 @@ async function main() {
   } catch (error) {
     console.error('\n[db] No se pudo preparar la base de datos.');
     console.error(`[db] Detalle: ${error.message}`);
-    console.error('[db] Verifica PostgreSQL y DATABASE_URL. También puedes ejecutar: docker compose up -d db\n');
+    console.error(`[db] Servidor usado: ${databaseTarget()}`);
+    console.error('[db] Verifica que PostgreSQL esté ejecutándose localmente y que las');
+    console.error('[db] variables PGHOST / PGPORT / PGDATABASE / PGUSER / PGPASSWORD sean correctas.');
+    console.error('[db] El usuario de PostgreSQL necesita permiso CREATEDB para crear la base.\n');
     process.exitCode = 1;
   } finally {
     await pool.end().catch(() => {});

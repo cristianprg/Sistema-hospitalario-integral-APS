@@ -12,8 +12,7 @@ Sistema integral de gestión hospitalaria desarrollado como **avance funcional d
 - [Funcionalidades implementadas](#funcionalidades-implementadas)
 - [Roles y permisos](#roles-y-permisos)
 - [Cuentas de demostración](#cuentas-de-demostración)
-- [Inicio rápido con Docker](#inicio-rápido-con-docker)
-- [Inicio local](#inicio-local)
+- [Inicio local (sin Docker)](#inicio-local-sin-docker)
 - [Compilación de producción](#compilación-de-producción)
 - [Arquitectura del proyecto](#arquitectura-del-proyecto)
 - [Modelo de datos](#modelo-de-datos)
@@ -37,10 +36,10 @@ Sistema integral de gestión hospitalaria desarrollado como **avance funcional d
 | Backend | Node.js 20+ + Express (JavaScript ES Modules) |
 | Base de datos | PostgreSQL 14+ (probado con PostgreSQL 16) |
 | Autenticación | JWT + bcryptjs |
-| Contenedores | Docker + Docker Compose |
+| Ejecución | Local con Node.js, npm, PostgreSQL y Git |
 | Control de versiones | Git / GitHub |
 
-No se usan librerías de componentes, estado global externo ni ORM. El objetivo es mantener una primera entrega funcional, legible y fácil de ejecutar.
+No se usan librerías de componentes, estado global externo ni ORM. El objetivo es mantener una primera entrega funcional, legible y fácil de ejecutar. Todo corre de forma local, sin contenedores ni servicios externos.
 
 ---
 
@@ -131,58 +130,95 @@ Los datos iniciales incluyen 4 pacientes, 4 episodios y 4 emergencias: una prior
 
 ---
 
-## Inicio rápido con Docker
+## Inicio local (sin Docker)
 
-Requisito: Docker Desktop o Docker Engine con Compose.
-
-```bash
-docker compose up --build
-```
-
-Abrir: **http://localhost:4000**
-
-El contenedor de la aplicación espera a que PostgreSQL esté saludable, crea el esquema y carga los datos ficticios automáticamente en el primer arranque.
-
-Para reiniciar la base de datos desde cero:
-
-```bash
-docker compose down -v
-docker compose up --build
-```
-
-> Si el puerto `5432` ya está ocupado por un PostgreSQL local, detén ese servicio o cambia el mapeo de puertos en `docker-compose.yml`.
-
----
-
-## Inicio local
+Todo el proyecto se ejecuta directamente en el equipo: **React → REST API → Node.js/Express → PostgreSQL local**. No se usan contenedores ni ningún servicio de virtualización.
 
 ### Requisitos
 
-- Node.js 20 o superior.
-- npm 10 o superior.
-- PostgreSQL 14 o superior en ejecución.
+| Herramienta | Versión | Notas |
+| --- | --- | --- |
+| Node.js | 20 o superior | Probado con Node 22. |
+| npm | 10 o superior | Se usa para instalar y ejecutar ambos proyectos. |
+| PostgreSQL | 14 o superior | Probado con PostgreSQL 16, instalado y ejecutándose en el equipo. |
+| Git | cualquiera | Para clonar y versionar el proyecto. |
 
-### 1. Configurar variables de entorno
+No se requiere Docker, Docker Compose ni ninguna otra herramienta de contenedores.
 
-En Windows PowerShell:
+### 1. Instalar y configurar PostgreSQL local
 
-```powershell
-Copy-Item .env.example .env
-```
+PostgreSQL debe estar instalado y ejecutándose en el equipo.
 
-En macOS/Linux:
+**Windows**
+
+1. Descarga el instalador desde <https://www.postgresql.org/download/windows/>.
+2. Durante la instalación, deja el puerto `5432` y crea un usuario con contraseña (por ejemplo `medicore` / `medicore`).
+3. Abre *Services* de Windows y verifica que el servicio **PostgreSQL 18/17/16** esté en estado *Running*.
+
+**macOS**
 
 ```bash
-cp .env.example .env
+brew install postgresql@16
+brew services start postgresql@16
 ```
 
-Edita `.env` si tus credenciales de PostgreSQL son distintas:
+**Linux (Debian/Ubuntu)**
+
+```bash
+sudo apt install postgresql
+sudo systemctl enable --now postgresql
+```
+
+Comprueba que responde:
+
+```bash
+psql -h 127.0.0.1 -U medicore -d postgres -c "SELECT version();"
+```
+
+Crea el rol y la base de datos que usará la aplicación (si aún no existen):
+
+```sql
+CREATE ROLE medicore WITH LOGIN PASSWORD 'medicore' CREATEDB;
+CREATE DATABASE medicore OWNER medicore;
+```
+
+> El permiso `CREATEDB` es necesario para que `npm run db:setup` pueda crear la base de datos automáticamente.
+
+### 2. Configurar variables de entorno
+
+Copia el archivo de ejemplo del backend:
+
+```powershell
+Copy-Item .env.example .env      # Windows PowerShell
+```
+
+```bash
+cp .env.example .env             # macOS / Linux
+```
+
+Ajusta las credenciales si tu instalación local es diferente:
 
 ```env
-DATABASE_URL=postgresql://medicore:medicore@localhost:5432/medicore
+PGHOST=127.0.0.1
+PGPORT=5432
+PGDATABASE=medicore
+PGUSER=medicore
+PGPASSWORD=medicore
 ```
 
-### 2. Instalar dependencias
+Opcionalmente copia también el archivo de ejemplo del frontend:
+
+```powershell
+Copy-Item client\.env.example client\.env
+```
+
+```env
+VITE_API_URL=http://localhost:4000/api
+```
+
+Si no creas `client/.env`, el frontend usa el proxy interno de Vite (`/api`), que reenvía las peticiones al backend en `http://localhost:4000`. Ambas opciones funcionan en local.
+
+### 3. Instalar dependencias
 
 ```bash
 npm install
@@ -190,7 +226,9 @@ npm install
 
 El `postinstall` de la raíz instala automáticamente las dependencias de `client/` y `server/`.
 
-### 3. Preparar la base de datos
+### 4. Preparar la base de datos
+
+Con PostgreSQL ya en ejecución:
 
 ```bash
 npm run db:setup
@@ -208,7 +246,7 @@ Si prefieres crear la base de datos manualmente:
 CREATE DATABASE medicore;
 ```
 
-### 4. Iniciar el entorno de desarrollo
+### 5. Iniciar el entorno de desarrollo
 
 ```bash
 npm run dev
@@ -222,7 +260,7 @@ npm run dev
 
 Vite redirige las peticiones `/api` al backend en el puerto 4000.
 
-### 5. Restaurar datos de demostración
+### 6. Restaurar datos de demostración
 
 ```bash
 npm run db:reset
@@ -247,7 +285,11 @@ Antes de publicar, configura como mínimo:
 NODE_ENV=production
 JWT_SECRET=una-clave-larga-y-segura
 CORS_ORIGIN=http://localhost:4000
-DATABASE_URL=postgresql://usuario:clave@host:5432/medicore
+PGHOST=127.0.0.1
+PGPORT=5432
+PGDATABASE=medicore
+PGUSER=medicore
+PGPASSWORD=una-clave-segura
 ```
 
 ---
@@ -282,10 +324,9 @@ DATABASE_URL=postgresql://usuario:clave@host:5432/medicore
 │  └─ package.json
 │
 ├─ scripts/setup.cjs            # Instalación de client y server
-├─ Dockerfile                   # Build multi-stage
-├─ docker-compose.yml           # PostgreSQL + aplicación
-├─ .env.example
-└─ package.json                 # Scripts de orquestación
+├─ .env.example                # Variables de entorno del backend
+├─ client/.env.example         # Variables de entorno del frontend
+└─ package.json                # Scripts de orquestación
 ```
 
 ### Flujo de una emergencia
@@ -408,15 +449,30 @@ Si se omite `episodeId`, el backend crea automáticamente un episodio de urgenci
 
 ## Variables de entorno
 
+### Backend (archivo `.env` en la raíz)
+
 | Variable | Valor por defecto | Descripción |
 | --- | --- | --- |
-| `PORT` | `4000` | Puerto del backend. |
+| `PORT` | `4000` | Puerto del servidor API. |
 | `NODE_ENV` | `development` | Entorno de ejecución. |
-| `DATABASE_URL` | `postgresql://medicore:medicore@localhost:5432/medicore` | Cadena de conexión PostgreSQL. |
+| `PGHOST` | `127.0.0.1` | Host del PostgreSQL local. Usa `127.0.0.1` para evitar ambigüedades de resolución IPv6; `localhost` también es válido. |
+| `PGPORT` | `5432` | Puerto del PostgreSQL local. |
+| `PGDATABASE` | `medicore` | Nombre de la base de datos. |
+| `PGUSER` | `medicore` | Usuario de PostgreSQL. |
+| `PGPASSWORD` | `medicore` | Contraseña de PostgreSQL. |
+| `DATABASE_URL` | *(sin definir)* | Cadena de conexión completa. Si se define, tiene prioridad sobre las variables `PG*`. |
 | `JWT_SECRET` | `medicore-dev-secret-change-in-production` | Clave de firma JWT. Cambiar en producción. |
 | `JWT_EXPIRES_IN` | `8h` | Vigencia del token. |
 | `CORS_ORIGIN` | `http://localhost:5173,http://localhost:4000` | Orígenes permitidos; acepta varios separados por coma. |
 | `DOCTOR_CAPACITY` | `1` | Capacidad de emergencias simultáneas por médico. |
+
+### Frontend (archivo `client/.env`)
+
+| Variable | Valor por defecto | Descripción |
+| --- | --- | --- |
+| `VITE_API_URL` | `/api` | URL base de la API. Si se define (por ejemplo `http://localhost:4000/api`), el frontend llama directamente al backend. Si se omite, se usa el proxy de Vite hacia `http://localhost:4000`. |
+
+> El proxy de Vite se puede redirigir con `VITE_API_PROXY_TARGET` en `client/.env` (por ejemplo `http://localhost:4100`) si el backend escucha en otro puerto.
 
 ---
 
@@ -496,7 +552,7 @@ npm --prefix server run db:reset
 - **Sin framework de UI**: CSS propio para controlar el diseño y evitar dependencias innecesarias.
 - **Actualización por polling**: el tablero se refresca cada 25 segundos; no se implementaron WebSockets.
 - **Sin paginación**: el volumen de datos de la demo no lo requiere.
-- **Docker incluido**: el `Dockerfile` y `docker-compose.yml` están preparados para PostgreSQL + aplicación. La verificación funcional de esta entrega se realizó con PostgreSQL 16 local.
+- **Solo ejecución local**: no se usan contenedores, Docker ni servicios de virtualización. El flujo es React → REST API → Node.js/Express → PostgreSQL instalado en el equipo.
 - **Sin commits automáticos de datos**: la base se inicializa de forma idempotente; `db:reset` restaura el estado de demostración.
 
 ---
@@ -520,10 +576,16 @@ La primera entrega deja varios puntos de extensión:
 
 ### `ECONNREFUSED` al conectar a PostgreSQL
 
-Verifica que PostgreSQL esté en ejecución y que `DATABASE_URL` apunte al host, puerto y base correctos.
+Verifica que el servicio de PostgreSQL esté en ejecución y que las variables `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER` y `PGPASSWORD` apunten al servidor local correcto.
 
 ```bash
 npm run db:setup
+```
+
+En Windows puedes comprobar el estado del servicio con:
+
+```powershell
+Get-Service postgresql*
 ```
 
 ### Error de CORS en producción
@@ -540,6 +602,25 @@ Para varios orígenes:
 CORS_ORIGIN=http://localhost:4000,https://midominio.com
 ```
 
+El backend siempre acepta el propio origen (cuando Express sirve la SPA en el mismo puerto), por lo que en la ejecución local no es necesario cambiar `CORS_ORIGIN`.
+
+### Error de autenticación de PostgreSQL (`28P01`)
+
+Significa que el servidor respondió con el rol o la contraseña equivocados. Comprueba dos cosas:
+
+1. Que `PGUSER` y `PGPASSWORD` correspondan al rol creado (`CREATE ROLE medicore ...`).
+2. Que no haya **otro** PostgreSQL escuchando en el mismo puerto. Si existe más de una instancia, `localhost` puede resolverse por IPv6 (`::1`) y llegar a un servidor distinto. Usa `PGHOST=127.0.0.1` para forzar la conexión IPv4 al servidor local correcto.
+
+Para ver quién ocupa el puerto en Windows:
+
+```powershell
+Get-NetTCPConnection -LocalPort 5432 -State Listen
+```
+
+### El puerto 5432 está ocupado por otra instalación
+
+Detén el servicio PostgreSQL antiguo o cambia `PGPORT` en `.env` (por ejemplo `PGPORT=5433`) y ajusta el acceso con `psql -p 5433`.
+
 ### El puerto 4000 o 5173 está ocupado
 
 Cambia `PORT` en `.env` o inicia Vite con otro puerto:
@@ -548,7 +629,7 @@ Cambia `PORT` en `.env` o inicia Vite con otro puerto:
 npm --prefix client run dev -- --port 5174
 ```
 
-Si cambias el puerto del backend, actualiza el proxy de `client/vite.config.ts`.
+Si cambias el puerto del backend, actualiza `client/.env` (`VITE_API_URL` y `VITE_API_PROXY_TARGET`).
 
 ### Quiero volver al estado inicial de la demo
 

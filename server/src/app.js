@@ -20,15 +20,37 @@ const allowedOrigins = env.corsOrigin
   .map((origin) => origin.trim())
   .filter(Boolean);
 
+/**
+ * El frontend local se sirve de dos formas:
+ *  - desarrollo: http://localhost:5173, con el proxy de Vite hacia la API;
+ *  - producción: el propio Express sirve la SPA, de modo que el origen de la
+ *    petición coincide con el del servidor.
+ * Por eso siempre se acepta el propio origen, además de los orígenes
+ * declarados en CORS_ORIGIN.
+ */
+function isAllowedOrigin(origin, req) {
+  if (!origin) return true;
+  if (allowedOrigins.includes(origin)) return true;
+
+  const host = req.headers.host;
+  if (!host) return false;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
 app.disable('x-powered-by');
 app.use(
-  cors({
-    origin(origin, callback) {
-      if (!origin || allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-      return callback(new Error('Origen no permitido por CORS.'));
-    },
+  cors((req, callback) => {
+    const origin = req.headers.origin;
+    // Un origen no permitido no recibe cabeceras CORS: el navegador bloquea
+    // la respuesta en el cliente, sin provocar errores 500 en el servidor.
+    callback(null, {
+      origin: origin && isAllowedOrigin(origin, req) ? origin : false,
+      credentials: false,
+    });
   }),
 );
 app.use(express.json({ limit: '1mb' }));

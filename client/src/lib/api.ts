@@ -1,5 +1,10 @@
 const TOKEN_KEY = 'medicore_token';
 
+// URL base de la API local. Por defecto usa el proxy de Vite ("/api"),
+// que reenvía las peticiones al backend en http://localhost:4000.
+// Se puede fijar de forma explícita con VITE_API_URL (ver client/.env.example).
+const API_BASE_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '');
+
 export class ApiError extends Error {
   status: number;
   details?: unknown;
@@ -41,7 +46,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
   let response: Response;
   try {
-    response = await fetch(`/api${path}`, {
+    response = await fetch(`${API_BASE_URL}${path}`, {
       method: options.method || 'GET',
       headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),

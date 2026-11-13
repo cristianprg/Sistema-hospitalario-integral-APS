@@ -1,4 +1,4 @@
-import { env, isProduction } from './config/env.js';
+import { databaseTarget, env, isProduction } from './config/env.js';
 import app from './app.js';
 import { initializeDatabase } from './db/init.js';
 import { pool } from './db/pool.js';
@@ -12,8 +12,10 @@ async function start() {
   } catch (error) {
     console.error('\n[api] No se pudo conectar a PostgreSQL.');
     console.error(`[api] Detalle: ${error.message}`);
-    console.error('[api] Revisa DATABASE_URL o ejecuta: npm run db:setup');
-    console.error('[api] Con Docker: docker compose up -d db\n');
+    console.error(`[api] Servidor usado: ${databaseTarget()}`);
+    console.error('[api] Verifica que PostgreSQL esté instalado y ejecutándose localmente.');
+    console.error('[api] Revisa PGHOST / PGPORT / PGDATABASE / PGUSER / PGPASSWORD en .env');
+    console.error('[api] Después ejecuta: npm run db:setup\n');
     process.exit(1);
   }
 
@@ -23,6 +25,7 @@ async function start() {
 
   const server = app.listen(env.port, () => {
     console.log(`[api] MediCore API escuchando en http://localhost:${env.port}`);
+    console.log(`[api] Base de datos local: ${databaseTarget()}`);
     if (!isProduction) {
       console.log('[api] Usuarios demo: admin/admin123 | admisiones/admisiones123 | medico/medico123 | urgencias/urgencias123');
     }
