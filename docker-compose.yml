@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: medicore-db
+    environment:
+      POSTGRES_DB: medicore
+      POSTGRES_USER: medicore
+      POSTGRES_PASSWORD: medicore
+    ports:
+      - "5432:5432"
+    volumes:
+      - medicore_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U medicore -d medicore"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    container_name: medicore-app
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgresql://medicore:medicore@db:5432/medicore
+      JWT_SECRET: medicore-docker-secret-change-in-production
+      CORS_ORIGIN: http://localhost:4000
+    ports:
+      - "4000:4000"
+
+volumes:
+  medicore_pgdata:

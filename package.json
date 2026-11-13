@@ -1,0 +1,21 @@
+{
+  "name": "medicore",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MediCore - Sistema integral de gestión hospitalaria (avance Sprints 1-3)",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "postinstall": "node scripts/setup.cjs",
+    "install:all": "node scripts/setup.cjs",
+    "dev": "concurrently -k -n API,WEB -c cyan,magenta \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "db:setup": "npm --prefix server run db:setup",
+    "db:reset": "npm --prefix server run db:reset",
+    "build": "npm --prefix client run build",
+    "start": "npm --prefix server run start"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}
