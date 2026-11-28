@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { roleLabels } from '../lib/format';
+import type { Role } from '../types';
 import { Avatar } from './Avatar';
 import { Icon, type IconName } from './Icon';
 
@@ -10,10 +11,16 @@ const navigation: Array<{
   label: string;
   icon: IconName;
   end?: boolean;
+  roles?: Role[];
 }> = [
   { to: '/', label: 'Dashboard', icon: 'dashboard', end: true },
   { to: '/pacientes', label: 'Pacientes', icon: 'patients' },
   { to: '/urgencias', label: 'Urgencias', icon: 'emergency' },
+  { to: '/hospitalizacion', label: 'Hospitalización', icon: 'bed' },
+  { to: '/laboratorio', label: 'Laboratorio', icon: 'flask' },
+  { to: '/farmacia', label: 'Farmacia', icon: 'pill' },
+  { to: '/notificaciones', label: 'Notificaciones', icon: 'bell' },
+  { to: '/auditoria', label: 'Auditoría', icon: 'audit', roles: ['admin'] },
 ];
 
 export function AppLayout() {
@@ -42,7 +49,9 @@ export function AppLayout() {
 
         <div className="sidebar-section-label">Gestión clínica</div>
         <nav className="sidebar-nav">
-          {navigation.map((item) => (
+          {navigation
+            .filter((item) => !item.roles || item.roles.includes(user.role))
+            .map((item) => (
             <NavLink
               key={item.to}
               to={item.to}

@@ -6,7 +6,12 @@ import { pool } from './db/pool.js';
 async function start() {
   try {
     const seeded = await initializeDatabase();
-    if (seeded.usersSeeded || seeded.clinicalSeeded) {
+    if (
+      seeded.usersSeeded ||
+      seeded.clinicalSeeded ||
+      seeded.hospitalizationSeeded ||
+      seeded.operationalSeeded
+    ) {
       console.log('[db] Datos ficticios de demostración cargados.');
     }
   } catch (error) {

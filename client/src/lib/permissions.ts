@@ -14,4 +14,16 @@ export const can = {
   assignDoctor: (role?: Role) => Boolean(role && CLINICAL_ROLES.includes(role)),
   changeEmergencyStatus: (role?: Role) =>
     Boolean(role && CLINICAL_ROLES.includes(role)),
+  manageHospitalization: (role?: Role) =>
+    Boolean(role && ADMISSION_ROLES.includes(role)),
+  dischargePatient: (role?: Role) =>
+    Boolean(role && ['admin', 'admisiones', 'medico'].includes(role)),
+  recordAttention: (role?: Role) => Boolean(role && ['admin', 'medico'].includes(role)),
+  requestLab: (role?: Role) =>
+    Boolean(role && ['admin', 'medico', 'urgencias'].includes(role)),
+  completeLab: (role?: Role) => Boolean(role && ['admin', 'medico'].includes(role)),
+  managePharmacy: (role?: Role) => Boolean(role && ['admin'].includes(role)),
+  dispenseMedication: (role?: Role) =>
+    Boolean(role && ['admin', 'medico'].includes(role)),
+  viewAudit: (role?: Role) => Boolean(role && ['admin'].includes(role)),
 };

@@ -49,7 +49,11 @@ export function RoleBadge({ role }: { role: Role }) {
 
 export function AvailabilityBadge({ available }: { available: boolean }) {
   return (
-    <span className={`badge availability-badge ${available ? 'available' : 'busy'}`}>
+    <span
+      className={`badge availability-badge ${
+        available ? 'availability-available' : 'availability-busy'
+      }`}
+    >
       <span className="badge-dot" />
       {available ? 'Disponible' : 'Ocupado'}
     </span>

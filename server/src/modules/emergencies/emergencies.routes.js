@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
+import { recordAudit } from '../../utils/audit.js';
 import { asyncHandler } from '../../utils/errors.js';
+import { createNotification } from '../../utils/notifications.js';
 import {
   optionalText,
   requireEnum,
@@ -57,6 +59,25 @@ router.post(
       userId: req.user.id,
     });
 
+    await recordAudit({
+      user: req.user,
+      action: 'Registró emergencia',
+      module: 'urgencias',
+      resource: 'emergency',
+      resourceId: emergency.id,
+      detail: `${emergency.firstName} ${emergency.lastName} · prioridad ${priority}`,
+    });
+
+    if (priority === 'alta') {
+      await createNotification({
+        title: 'Emergencia de alta prioridad',
+        message: `${emergency.firstName} ${emergency.lastName}: ${reason}`,
+        type: 'alerta',
+        module: 'urgencias',
+        link: '/urgencias',
+      });
+    }
+
     res.status(201).json(emergency);
   }),
 );
@@ -68,7 +89,16 @@ router.patch(
   asyncHandler(async (req, res) => {
     const id = requireId(req.params.id);
     const priority = requireEnum(req.body.priority, PRIORITIES, 'prioridad');
-    res.json(await changePriority(id, priority));
+    const emergency = await changePriority(id, priority);
+    await recordAudit({
+      user: req.user,
+      action: 'Reclasificó prioridad de emergencia',
+      module: 'urgencias',
+      resource: 'emergency',
+      resourceId: emergency.id,
+      detail: `${emergency.firstName} ${emergency.lastName} → ${priority}`,
+    });
+    res.json(emergency);
   }),
 );
 
@@ -79,7 +109,16 @@ router.patch(
   asyncHandler(async (req, res) => {
     const id = requireId(req.params.id);
     const doctorId = requireId(req.body.doctorId, 'médico');
-    res.json(await assignDoctor(id, doctorId));
+    const emergency = await assignDoctor(id, doctorId);
+    await recordAudit({
+      user: req.user,
+      action: 'Asignó médico a emergencia',
+      module: 'urgencias',
+      resource: 'emergency',
+      resourceId: emergency.id,
+      detail: `${emergency.firstName} ${emergency.lastName} → ${emergency.doctorName}`,
+    });
+    res.json(emergency);
   }),
 );
 
@@ -90,7 +129,25 @@ router.patch(
   asyncHandler(async (req, res) => {
     const id = requireId(req.params.id);
     const status = requireEnum(req.body.status, STATUSES, 'estado');
-    res.json(await changeStatus(id, status));
+    const emergency = await changeStatus(id, status);
+    await recordAudit({
+      user: req.user,
+      action: status === 'finalizada' ? 'Finalizó atención de emergencia' : 'Cambió estado de emergencia',
+      module: 'urgencias',
+      resource: 'emergency',
+      resourceId: emergency.id,
+      detail: `${emergency.firstName} ${emergency.lastName} → ${status}`,
+    });
+    if (status === 'finalizada') {
+      await createNotification({
+        title: 'Atención de urgencias finalizada',
+        message: `${emergency.firstName} ${emergency.lastName} completó su atención. El médico quedó disponible.`,
+        type: 'exito',
+        module: 'urgencias',
+        link: '/urgencias',
+      });
+    }
+    res.json(emergency);
   }),
 );
 

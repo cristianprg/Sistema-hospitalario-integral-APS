@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { query } from '../../db/pool.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
+import { recordAudit } from '../../utils/audit.js';
 import { asyncHandler, HttpError } from '../../utils/errors.js';
 import {
   optionalEmail,
@@ -92,6 +93,14 @@ router.post(
     );
 
     const patient = await getPatientById(rows[0].id);
+    await recordAudit({
+      user: req.user,
+      action: 'Registró paciente',
+      module: 'pacientes',
+      resource: 'patient',
+      resourceId: patient.id,
+      detail: `${patient.firstName} ${patient.lastName} · ${patient.medicalRecordNumber}`,
+    });
     res.status(201).json(patient);
   }),
 );
@@ -149,6 +158,14 @@ router.put(
     );
 
     const patient = await getPatientById(id);
+    await recordAudit({
+      user: req.user,
+      action: 'Actualizó paciente',
+      module: 'pacientes',
+      resource: 'patient',
+      resourceId: patient.id,
+      detail: `${patient.firstName} ${patient.lastName}`,
+    });
     res.json(patient);
   }),
 );
@@ -176,6 +193,14 @@ router.post(
     );
 
     const episode = await getEpisodeById(rows[0].id);
+    await recordAudit({
+      user: req.user,
+      action: 'Creó episodio de atención',
+      module: 'pacientes',
+      resource: 'episode',
+      resourceId: episode.id,
+      detail: `${episode.episodeNumber} · ${type}`,
+    });
     res.status(201).json({
       ...episode,
       patientAge: patientAge(patientRows[0].birthDate),

@@ -291,8 +291,223 @@ async function seedClinicalData() {
   return true;
 }
 
+async function seedHospitalization() {
+  const { rows } = await pool.query('SELECT COUNT(*)::int AS count FROM rooms');
+  if (rows[0].count > 0) return false;
+
+  await withTransaction(async (client) => {
+    const rooms = [
+      { name: '101', floor: '1' },
+      { name: '102', floor: '1' },
+      { name: '201', floor: '2' },
+      { name: '202', floor: '2' },
+    ];
+    const bedIds = {};
+
+    for (const room of rooms) {
+      const { rows: createdRoom } = await client.query(
+        'INSERT INTO rooms (name, floor) VALUES ($1, $2) RETURNING id',
+        [room.name, room.floor],
+      );
+      for (const suffix of ['A', 'B']) {
+        const code = `${room.name}-${suffix}`;
+        const { rows: createdBed } = await client.query(
+          'INSERT INTO beds (room_id, code) VALUES ($1, $2) RETURNING id',
+          [createdRoom[0].id, code],
+        );
+        bedIds[code] = createdBed[0].id;
+      }
+    }
+
+    // Una hospitalización activa de ejemplo para poder demostrar el traslado
+    // y el alta sin tener que registrar datos manualmente.
+    let { rows: patientRows } = await client.query(
+      `SELECT id FROM patients WHERE document_number = '00987654' LIMIT 1`,
+    );
+    if (!patientRows[0]) {
+      const fallback = await client.query('SELECT id FROM patients ORDER BY id LIMIT 1');
+      patientRows = fallback.rows;
+    }
+    const { rows: doctorRows } = await client.query(
+      "SELECT id FROM users WHERE username = 'dr.vargas' LIMIT 1",
+    );
+
+    const patient = patientRows[0];
+    const doctor = doctorRows[0];
+    if (!patient || !doctor) return;
+
+    const { rows: episodeRows } = await client.query(
+      `INSERT INTO episodes (patient_id, type, reason, opened_at, created_by)
+       VALUES ($1, 'hospitalizacion', $2, NOW() - INTERVAL '6 hours', $3)
+       RETURNING id`,
+      [patient.id, 'Hospitalización para observación clínica.', doctor.id],
+    );
+
+    const { rows: hospitalizationRows } = await client.query(
+      `INSERT INTO hospitalizations
+        (patient_id, episode_id, bed_id, reason, admitted_at, created_by)
+       VALUES ($1, $2, $3, $4, NOW() - INTERVAL '6 hours', $5)
+       RETURNING id`,
+      [
+        patient.id,
+        episodeRows[0].id,
+        bedIds['201-A'],
+        'Observación por dolor torácico y control de presión arterial.',
+        doctor.id,
+      ],
+    );
+
+    await client.query("UPDATE beds SET status = 'ocupada' WHERE id = $1", [
+      bedIds['201-A'],
+    ]);
+
+    await client.query(
+      `INSERT INTO medical_attentions
+        (patient_id, episode_id, doctor_id, diagnosis, observations, orders, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, NOW() - INTERVAL '4 hours')`,
+      [
+        patient.id,
+        episodeRows[0].id,
+        doctor.id,
+        'Dolor torácico en observación (diagnóstico simulado).',
+        'Paciente estable, sin signos de alarma.',
+        'Control de signos vitales cada 6 horas. Reposo relativo.',
+      ],
+    );
+
+    console.log(
+      `[seed] Habitaciones y camas creadas. Hospitalización activa #${hospitalizationRows[0].id}.`,
+    );
+  });
+
+  return true;
+}
+
+async function seedOperationalData() {
+  const { rows: medicationCount } = await pool.query(
+    'SELECT COUNT(*)::int AS count FROM medications',
+  );
+
+  let seeded = false;
+
+  if (medicationCount[0].count === 0) {
+    const medications = [
+      ['Paracetamol', 'Tableta 500 mg', 'tableta', 120, 20],
+      ['Omeprazol', 'Cápsula 20 mg', 'cápsula', 8, 10],
+      ['Ibuprofeno', 'Tableta 400 mg', 'tableta', 60, 15],
+      ['Solución fisiológica', 'Frasco 500 ml', 'frasco', 4, 6],
+      ['Amoxicilina', 'Cápsula 500 mg', 'cápsula', 45, 10],
+      ['Suero glucosado', 'Frasco 500 ml', 'frasco', 18, 8],
+    ];
+
+    for (const medication of medications) {
+      await pool.query(
+        `INSERT INTO medications (name, presentation, unit, stock, min_stock)
+         VALUES ($1, $2, $3, $4, $5)`,
+        medication,
+      );
+    }
+    seeded = true;
+  }
+
+  const { rows: labCount } = await pool.query(
+    'SELECT COUNT(*)::int AS count FROM lab_requests',
+  );
+  if (labCount[0].count === 0) {
+    const { rows: patients } = await pool.query(
+      'SELECT id FROM patients ORDER BY id LIMIT 3',
+    );
+    const { rows: doctors } = await pool.query(
+      "SELECT id FROM users WHERE username = 'dr.vargas' LIMIT 1",
+    );
+    const doctorId = doctors[0]?.id ?? null;
+
+    const requests = [
+      {
+        testName: 'Hemograma completo',
+        priority: 'urgente',
+        status: 'pendiente',
+        result: null,
+        observations: 'Control de dolor torácico.',
+        hoursAgo: '2 hours',
+      },
+      {
+        testName: 'Glucosa en ayunas',
+        priority: 'rutina',
+        status: 'en_proceso',
+        result: null,
+        observations: 'Muestra tomada, pendiente de procesamiento.',
+        hoursAgo: '4 hours',
+      },
+      {
+        testName: 'Radiografía de tobillo',
+        priority: 'rutina',
+        status: 'completado',
+        result: 'Sin fractura evidente. Esguince leve.',
+        observations: 'Paciente estable.',
+        hoursAgo: '6 hours',
+      },
+    ];
+
+    for (let index = 0; index < requests.length && patients.length; index += 1) {
+      const patient = patients[index % patients.length];
+      const request = requests[index];
+      await pool.query(
+        `INSERT INTO lab_requests
+          (patient_id, episode_id, requested_by, test_name, priority, status,
+           result, observations, requested_at, completed_at, completed_by)
+         VALUES (
+           $1::int,
+           (SELECT id FROM episodes WHERE patient_id = $1::int ORDER BY opened_at DESC LIMIT 1),
+           $2::int, $3::text, $4::text, $5::text, $6::text, $7::text,
+           NOW() - $8::interval,
+           CASE WHEN $5::text = 'completado' THEN NOW() - INTERVAL '1 hour' ELSE NULL END,
+           CASE WHEN $5::text = 'completado' THEN $2::int ELSE NULL END
+         )`,
+        [
+          patient.id,
+          doctorId,
+          request.testName,
+          request.priority,
+          request.status,
+          request.result,
+          request.observations,
+          request.hoursAgo,
+        ],
+      );
+    }
+    seeded = true;
+  }
+
+  const { rows: notificationCount } = await pool.query(
+    'SELECT COUNT(*)::int AS count FROM notifications',
+  );
+  if (notificationCount[0].count === 0) {
+    await pool.query(
+      `INSERT INTO notifications (title, message, type, module, link)
+       VALUES
+         ('Resultados de laboratorio pendientes',
+          'Hay solicitudes de laboratorio pendientes de revisión.',
+          'info', 'laboratorio', '/laboratorio'),
+         ('Inventario bajo',
+          'Omeprazol y solución fisiológica están por debajo del stock mínimo.',
+          'alerta', 'farmacia', '/farmacia')`,
+    );
+    seeded = true;
+  }
+
+  return seeded;
+}
+
 export async function seedDatabase() {
   const usersSeeded = await seedUsers();
   const clinicalSeeded = await seedClinicalData();
-  return { usersSeeded, clinicalSeeded };
+  const hospitalizationSeeded = await seedHospitalization();
+  const operationalSeeded = await seedOperationalData();
+  return {
+    usersSeeded,
+    clinicalSeeded,
+    hospitalizationSeeded,
+    operationalSeeded,
+  };
 }

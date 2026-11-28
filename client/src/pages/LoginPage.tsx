@@ -78,11 +78,11 @@ export function LoginPage() {
         </div>
 
         <div className="login-hero">
-          <span className="login-eyebrow">Proyecto académico · Sprints 1–3</span>
+          <span className="login-eyebrow">Proyecto académico · Sprints 1–4</span>
           <h1>Atención organizada, decisiones oportunas.</h1>
           <p>
-            Un avance funcional para gestionar admisiones, episodios y la cola de
-            urgencias con prioridades visibles.
+            Un avance funcional para gestionar admisiones, episodios, la cola de
+            urgencias y la hospitalización de pacientes con recursos limitados.
           </p>
 
           <ul className="login-features">
@@ -111,6 +111,15 @@ export function LoginPage() {
               <div>
                 <strong>Recursos limitados</strong>
                 <p>Asignación de médicos disponibles y seguimiento de estados.</p>
+              </div>
+            </li>
+            <li>
+              <span>
+                <Icon name="bed" size={18} />
+              </span>
+              <div>
+                <strong>Hospitalización y altas</strong>
+                <p>Camas disponibles, traslados y atenciones médicas básicas.</p>
               </div>
             </li>
           </ul>

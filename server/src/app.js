@@ -12,6 +12,12 @@ import patientRoutes from './modules/patients/patients.routes.js';
 import emergencyRoutes from './modules/emergencies/emergencies.routes.js';
 import doctorRoutes from './modules/doctors/doctors.routes.js';
 import dashboardRoutes from './modules/dashboard/dashboard.routes.js';
+import hospitalizationRoutes from './modules/hospitalization/hospitalization.routes.js';
+import attentionRoutes from './modules/attentions/attentions.routes.js';
+import labRoutes from './modules/lab/lab.routes.js';
+import pharmacyRoutes from './modules/pharmacy/pharmacy.routes.js';
+import notificationRoutes from './modules/notifications/notifications.routes.js';
+import auditRoutes from './modules/audit/audit.routes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -74,6 +80,12 @@ app.use('/api/patients', patientRoutes);
 app.use('/api/emergencies', emergencyRoutes);
 app.use('/api/doctors', doctorRoutes);
 app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/hospitalization', hospitalizationRoutes);
+app.use('/api/attentions', attentionRoutes);
+app.use('/api/lab', labRoutes);
+app.use('/api/pharmacy', pharmacyRoutes);
+app.use('/api/notifications', notificationRoutes);
+app.use('/api/audit', auditRoutes);
 app.use('/api', notFoundHandler);
 
 // En producción, el backend también sirve el frontend compilado.

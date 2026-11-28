@@ -35,7 +35,12 @@ async function main() {
     await assertDatabaseExists();
     const seeded = await initializeDatabase();
     console.log(`[db] Esquema verificado correctamente en ${databaseTarget()}.`);
-    if (seeded.usersSeeded || seeded.clinicalSeeded) {
+    if (
+      seeded.usersSeeded ||
+      seeded.clinicalSeeded ||
+      seeded.hospitalizationSeeded ||
+      seeded.operationalSeeded
+    ) {
       console.log('[db] Datos ficticios de demostración cargados.');
     }
     console.log('[db] Listo. Usuarios demo: admin/admin123 | admisiones/admisiones123 | medico/medico123 | urgencias/urgencias123');

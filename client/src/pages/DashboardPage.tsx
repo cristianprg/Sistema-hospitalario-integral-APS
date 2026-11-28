@@ -139,6 +139,27 @@ export function DashboardPage() {
           icon="doctor"
           tone="teal"
         />
+        <StatCard
+          label="Camas disponibles"
+          value={`${stats.availableBeds}/${stats.totalBeds}`}
+          hint={`${stats.hospitalized} pacientes hospitalizados`}
+          icon="bed"
+          tone="blue"
+        />
+        <StatCard
+          label="Resultados pendientes"
+          value={stats.pendingResults}
+          hint={`${stats.completedResultsToday} completados hoy`}
+          icon="flask"
+          tone="violet"
+        />
+        <StatCard
+          label="Medicamentos por reponer"
+          value={stats.lowStockMedications}
+          hint="Inventario en o bajo el mínimo"
+          icon="pill"
+          tone="red"
+        />
       </section>
 
       <div className="dashboard-grid">

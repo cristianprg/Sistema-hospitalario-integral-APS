@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { AdmitPatientModal } from '../components/AdmitPatientModal';
 import {
   EpisodeStatusBadge,
   EpisodeTypeBadge,
@@ -7,15 +8,17 @@ import {
   StatusBadge,
 } from '../components/Badge';
 import { Icon } from '../components/Icon';
+import { Modal } from '../components/Modal';
+import { NewAttentionModal } from '../components/NewAttentionModal';
 import { NewEpisodeModal } from '../components/NewEpisodeModal';
 import { PageHeader } from '../components/PageHeader';
-import { EmptyState, ErrorState, PageLoader } from '../components/States';
+import { EmptyState, ErrorState, PageLoader, Spinner } from '../components/States';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { api } from '../lib/api';
 import { formatDate, formatDateTime, formatTime } from '../lib/format';
 import { can } from '../lib/permissions';
-import type { Episode, Patient } from '../types';
+import type { Episode, MedicalAttention, Patient } from '../types';
 
 export function PatientDetailPage() {
   const { user } = useAuth();
@@ -27,6 +30,13 @@ export function PatientDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [episodeOpen, setEpisodeOpen] = useState(false);
+  const [admitOpen, setAdmitOpen] = useState(false);
+  const [attentionOpen, setAttentionOpen] = useState(false);
+  const [attentions, setAttentions] = useState<MedicalAttention[]>([]);
+  const [attentionsLoading, setAttentionsLoading] = useState(true);
+  const [dischargeOpen, setDischargeOpen] = useState(false);
+  const [discharging, setDischarging] = useState(false);
+  const [dischargeError, setDischargeError] = useState('');
 
   const load = useCallback(
     async (silent = false) => {
@@ -53,9 +63,28 @@ export function PatientDetailPage() {
     [patientId],
   );
 
+  const loadAttentions = useCallback(async () => {
+    if (!Number.isInteger(patientId) || patientId <= 0) {
+      setAttentionsLoading(false);
+      return;
+    }
+
+    setAttentionsLoading(true);
+    try {
+      setAttentions(
+        await api.get<MedicalAttention[]>(`/attentions?patientId=${patientId}`),
+      );
+    } catch {
+      setAttentions([]);
+    } finally {
+      setAttentionsLoading(false);
+    }
+  }, [patientId]);
+
   useEffect(() => {
     void load();
-  }, [load]);
+    void loadAttentions();
+  }, [load, loadAttentions]);
 
   const handleEpisodeCreated = (episode: Episode) => {
     setEpisodeOpen(false);
@@ -65,6 +94,40 @@ export function PatientDetailPage() {
         : 'Episodio de atención creado.',
     );
     void load(true);
+  };
+
+  const handleAdmitted = () => {
+    setAdmitOpen(false);
+    toast.success('Paciente hospitalizado. La cama quedó ocupada.');
+    void load(true);
+  };
+
+  const handleAttentionCreated = (attention: MedicalAttention) => {
+    setAttentionOpen(false);
+    setAttentions((previous) => [attention, ...previous]);
+    toast.success('Atención médica registrada.');
+    void load(true);
+  };
+
+  const handleDischarge = async () => {
+    if (!patient?.hospitalizationId) return;
+
+    setDischarging(true);
+    setDischargeError('');
+    try {
+      await api.post(`/hospitalization/${patient.hospitalizationId}/discharge`, {});
+      setDischargeOpen(false);
+      toast.success('Alta registrada. La cama quedó disponible.');
+      void load(true);
+    } catch (requestError) {
+      setDischargeError(
+        requestError instanceof Error
+          ? requestError.message
+          : 'No se pudo registrar el alta.',
+      );
+    } finally {
+      setDischarging(false);
+    }
   };
 
   const backLink = (
@@ -97,6 +160,7 @@ export function PatientDetailPage() {
 
   const fullName = `${patient.firstName} ${patient.lastName}`;
   const episodes = patient.episodes || [];
+  const openEpisodes = episodes.filter((episode) => episode.status === 'abierto');
 
   return (
     <div className="patient-detail-page">
@@ -116,6 +180,16 @@ export function PatientDetailPage() {
                 <Icon name="edit" size={17} />
                 Editar
               </Link>
+            ) : null}
+            {can.manageHospitalization(user?.role) && !patient.hospitalizationId ? (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setAdmitOpen(true)}
+              >
+                <Icon name="bed" size={17} />
+                Hospitalizar
+              </button>
             ) : null}
             {can.createEpisode(user?.role) ? (
               <button
@@ -139,6 +213,40 @@ export function PatientDetailPage() {
           <div>
             <strong>Alergias registradas</strong>
             <span>{patient.allergies}</span>
+          </div>
+        </div>
+      ) : null}
+
+      {patient.hospitalizationId ? (
+        <div className="hospitalization-banner">
+          <span className="hospitalization-icon">
+            <Icon name="bed" size={20} />
+          </span>
+          <div className="hospitalization-info">
+            <strong>
+              Hospitalizado · Cama {patient.bedCode}
+              {patient.roomName ? ` · Habitación ${patient.roomName}` : ''}
+            </strong>
+            <span>Ingreso: {formatDateTime(patient.admittedAt)}</span>
+          </div>
+          <div className="hospitalization-actions">
+            <Link to="/hospitalizacion" className="text-link">
+              Ver tablero
+              <Icon name="arrow-right" size={14} />
+            </Link>
+            {can.dischargePatient(user?.role) ? (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  setDischargeError('');
+                  setDischargeOpen(true);
+                }}
+              >
+                <Icon name="logout" size={15} />
+                Dar de alta
+              </button>
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -364,6 +472,84 @@ export function PatientDetailPage() {
         )}
       </section>
 
+      <section className="panel attentions-panel">
+        <div className="panel-header">
+          <div>
+            <h2>Atenciones médicas</h2>
+            <p>{attentions.length} atenciones registradas.</p>
+          </div>
+          {can.recordAttention(user?.role) ? (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setAttentionOpen(true)}
+              disabled={!openEpisodes.length}
+              title={
+                openEpisodes.length
+                  ? undefined
+                  : 'El paciente no tiene episodios abiertos.'
+              }
+            >
+              <Icon name="clipboard" size={16} />
+              Registrar atención
+            </button>
+          ) : null}
+        </div>
+
+        {attentionsLoading ? (
+          <p className="muted-text">
+            <Spinner size={16} /> Cargando atenciones médicas...
+          </p>
+        ) : attentions.length ? (
+          <div className="attention-list">
+            {attentions.map((attention) => (
+              <article key={attention.id} className="attention-card">
+                <header className="attention-header">
+                  <div>
+                    <strong>{attention.doctorName}</strong>
+                    <span>
+                      {attention.doctorSpecialty || 'Medicina general'} ·{' '}
+                      {attention.episodeNumber}
+                    </span>
+                  </div>
+                  <span className="attention-date">
+                    <Icon name="calendar" size={14} />
+                    {formatDateTime(attention.createdAt)}
+                  </span>
+                </header>
+                <div className="attention-block">
+                  <span>Diagnóstico</span>
+                  <p>{attention.diagnosis}</p>
+                </div>
+                {attention.observations ? (
+                  <div className="attention-block">
+                    <span>Observaciones</span>
+                    <p>{attention.observations}</p>
+                  </div>
+                ) : null}
+                {attention.orders ? (
+                  <div className="attention-block">
+                    <span>Órdenes médicas</span>
+                    <p>{attention.orders}</p>
+                  </div>
+                ) : null}
+              </article>
+            ))}
+          </div>
+        ) : (
+          <EmptyState
+            compact
+            icon="clipboard"
+            title="Sin atenciones médicas"
+            description={
+              can.recordAttention(user?.role)
+                ? 'Registra la primera atención del paciente.'
+                : 'Este paciente aún no tiene atenciones registradas.'
+            }
+          />
+        )}
+      </section>
+
       <p className="detail-footnote">
         <Icon name="info" size={15} />
         Los episodios de urgencia abiertos pueden enviarse a la cola de emergencias.
@@ -376,6 +562,62 @@ export function PatientDetailPage() {
         onClose={() => setEpisodeOpen(false)}
         onCreated={handleEpisodeCreated}
       />
+
+      <AdmitPatientModal
+        open={admitOpen}
+        patientId={patient.id}
+        patientName={fullName}
+        onClose={() => setAdmitOpen(false)}
+        onAdmitted={handleAdmitted}
+      />
+
+      <NewAttentionModal
+        open={attentionOpen}
+        patientId={patient.id}
+        patientName={fullName}
+        episodes={episodes}
+        onClose={() => setAttentionOpen(false)}
+        onCreated={handleAttentionCreated}
+      />
+
+      <Modal
+        open={dischargeOpen}
+        onClose={() => setDischargeOpen(false)}
+        title="Registrar alta hospitalaria"
+        subtitle={`${fullName} · cama ${patient.bedCode ?? ''}`}
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => setDischargeOpen(false)}
+              disabled={discharging}
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => void handleDischarge()}
+              disabled={discharging}
+            >
+              {discharging ? <Spinner size={17} /> : <Icon name="check" size={18} />}
+              Confirmar alta
+            </button>
+          </>
+        }
+      >
+        {dischargeError ? (
+          <div className="form-alert" role="alert">
+            <Icon name="alert" size={18} />
+            <span>{dischargeError}</span>
+          </div>
+        ) : null}
+        <p className="muted-text">
+          Al confirmar el alta, la cama quedará disponible y el episodio de
+          hospitalización se cerrará automáticamente.
+        </p>
+      </Modal>
     </div>
   );
 }

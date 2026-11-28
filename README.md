@@ -1,6 +1,6 @@
 # MediCore
 
-Sistema integral de gestión hospitalaria desarrollado como **avance funcional de los Sprints 1 a 3**. Permite iniciar sesión por roles, administrar pacientes y episodios de atención, y operar una cola de urgencias priorizada con asignación de médicos y cierre de atenciones.
+Sistema integral de gestión hospitalaria desarrollado como **versión final académica de los Sprints 1 a 5**. Permite iniciar sesión por roles, administrar pacientes y episodios, operar una cola de urgencias priorizada con asignación de médicos, gestionar hospitalización y camas, registrar atenciones médicas, solicitar exámenes de laboratorio, controlar inventario de farmacia y consultar notificaciones y auditoría básica.
 
 > Proyecto académico. Todos los pacientes, usuarios y registros clínicos son ficticios y tienen fines demostrativos.
 
@@ -52,7 +52,7 @@ No se usan librerías de componentes, estado global externo ni ORM. El objetivo 
 - Rutas protegidas y redirección al login cuando el token no es válido.
 - Cuatro roles: Administrador, Admisiones, Médico y Urgencias.
 - Sidebar con navegación, identidad del usuario y cierre de sesión.
-- Dashboard con indicadores: pacientes, episodios abiertos, emergencias en espera, atenciones activas y médicos disponibles.
+- Dashboard con indicadores: pacientes, episodios abiertos, emergencias en espera, atenciones activas, médicos y camas disponibles, resultados de laboratorio pendientes y medicamentos con inventario bajo.
 - Cola de prioridad resumida, equipo médico y pacientes recientes.
 - Layout responsive con menú lateral móvil.
 - Estados de carga, vacío, error y confirmaciones mediante toasts.
@@ -87,9 +87,26 @@ No se usan librerías de componentes, estado global externo ni ORM. El objetivo 
 - Indicadores de espera, médicos disponibles y alerta cuando no hay recursos libres.
 - Permisos diferenciados para triaje, asignación y finalización.
 
+### Sprint 4 — Hospitalización y atención médica
+
+- Habitaciones y camas con estado **disponible** u **ocupada**.
+- Ingreso hospitalario con asignación de cama y apertura automática del episodio.
+- Traslado de paciente entre camas y liberación de la cama anterior.
+- Alta hospitalaria con liberación de cama y cierre del episodio.
+- Registro de atenciones médicas con diagnóstico simulado, observaciones y órdenes médicas.
+- Historial de atenciones por paciente.
+
+### Sprint 5 — Servicios de apoyo y control
+
+- **Laboratorio**: solicitud de examen, estado pendiente/en proceso/completado y registro de resultado.
+- **Farmacia**: inventario de medicamentos, stock mínimo, entradas y dispensación con validación de stock.
+- **Notificaciones internas**: avisos por emergencias de alta prioridad, resultados disponibles, altas e inventario bajo.
+- **Auditoría básica**: usuario, acción, módulo, recurso y fecha/hora de las operaciones principales.
+- **Concurrencia**: asignación de médicos protegida por transacción, bloqueo `FOR UPDATE` e índice único parcial; el stock de farmacia también se actualiza con bloqueo de fila.
+
 ### Fuera de alcance
 
-No se implementan los Sprints 4–6 (hospitalización completa, farmacia, facturación, auditoría avanzada, etc.). Solo se dejaron los puntos de extensión descritos al final de este documento.
+No se implementan facturación, aseguradoras, proveedores, prescripciones reales, pagos, multi-hospital ni integración con equipos médicos. Son funcionalidades innecesarias para el objetivo académico.
 
 ---
 
@@ -105,6 +122,12 @@ No se implementan los Sprints 4–6 (hospitalización completa, farmacia, factur
 | Reclasificar prioridad (triaje) | ✅ | — | ✅ | ✅ |
 | Asignar médico | ✅ | — | ✅ | ✅ |
 | Finalizar atención | ✅ | — | ✅ | ✅ |
+| Hospitalizar / trasladar / dar alta | ✅ | ✅ | Solo alta | — |
+| Registrar atención médica | ✅ | — | ✅ | — |
+| Solicitar exámenes de laboratorio | ✅ | — | ✅ | ✅ |
+| Registrar resultados de laboratorio | ✅ | — | ✅ | — |
+| Gestionar inventario / dispensar | ✅ | — | Dispensar | — |
+| Ver auditoría | ✅ | — | — | — |
 
 La API vuelve a validar los permisos en el servidor; no depende únicamente de que la interfaz oculte botones.
 
@@ -126,7 +149,7 @@ Médicos adicionales para probar la asignación de recursos:
 | `dr.vargas` | `medico123` | Dra. Sofía Vargas |
 | `dr.rojas` | `medico123` | Dr. Martín Rojas |
 
-Los datos iniciales incluyen 4 pacientes, 4 episodios y 4 emergencias: una prioridad alta en espera, una media en espera, una baja en atención y una finalizada. Quedan dos médicos disponibles.
+Los datos iniciales incluyen 4 pacientes, emergencias de ejemplo (alta y media en espera, una en atención y una finalizada), 8 camas con una hospitalización activa, 3 solicitudes de laboratorio y 6 medicamentos con dos ítems en inventario bajo. Quedan dos médicos disponibles para demostrar la asignación de recursos.
 
 ---
 
@@ -350,6 +373,14 @@ Paciente
 | `patients` | Datos demográficos, documento, historia clínica y alergias. |
 | `episodes` | Episodios de atención (consulta, urgencia, hospitalización). |
 | `emergencies` | Cola de urgencias, prioridad, estado, médico y marcas de tiempo. |
+| `rooms` / `beds` | Habitaciones y camas con disponibilidad. |
+| `hospitalizations` | Ingresos, traslados y altas hospitalarias. |
+| `medical_attentions` | Diagnóstico simulado, observaciones y órdenes médicas. |
+| `lab_requests` | Solicitudes de laboratorio y resultados. |
+| `medications` | Inventario de medicamentos y stock mínimo. |
+| `medication_movements` | Entradas y salidas de farmacia. |
+| `notifications` | Avisos internos del sistema. |
+| `audit_log` | Usuario, acción, módulo, recurso y fecha/hora. |
 
 Relaciones principales:
 
@@ -404,13 +435,40 @@ Authorization: Bearer <token>
 | `PATCH` | `/api/emergencies/:id/assign` | Admin, Médico, Urgencias | Asigna un médico e inicia atención. |
 | `PATCH` | `/api/emergencies/:id/status` | Admin, Médico, Urgencias | Cambia el estado de la emergencia. |
 
-### Recursos de apoyo
+### Hospitalización y atenciones
 
-| Método | Ruta | Descripción |
-| --- | --- | --- |
-| `GET` | `/api/doctors` | Lista médicos y disponibilidad. |
-| `GET` | `/api/dashboard/summary` | Indicadores, cola resumida, médicos y pacientes recientes. |
-| `GET` | `/api/health` | Estado del servicio y conexión a PostgreSQL. |
+| Método | Ruta | Roles | Descripción |
+| --- | --- | --- | --- |
+| `GET` | `/api/hospitalization/board` | Todos | Mapa de camas, ocupación y pacientes hospitalizados. |
+| `POST` | `/api/hospitalization/admit` | Admin, Admisiones | Ingresa un paciente en una cama disponible. |
+| `POST` | `/api/hospitalization/:id/transfer` | Admin, Admisiones | Traslada a otra cama disponible. |
+| `POST` | `/api/hospitalization/:id/discharge` | Admin, Admisiones, Médico | Registra el alta y libera la cama. |
+| `GET` | `/api/attentions?patientId=&episodeId=` | Todos | Lista atenciones médicas. |
+| `POST` | `/api/attentions` | Admin, Médico | Registra diagnóstico, observaciones y órdenes. |
+
+### Laboratorio y farmacia
+
+| Método | Ruta | Roles | Descripción |
+| --- | --- | --- | --- |
+| `GET` | `/api/lab?status=&patientId=` | Todos | Lista solicitudes de laboratorio. |
+| `POST` | `/api/lab` | Admin, Médico, Urgencias | Crea una solicitud de examen. |
+| `PATCH` | `/api/lab/:id` | Admin, Médico | Cambia estado y registra resultado. |
+| `GET` | `/api/pharmacy/medications` | Todos | Lista inventario y stock mínimo. |
+| `POST` | `/api/pharmacy/medications` | Admin | Agrega un medicamento. |
+| `POST` | `/api/pharmacy/medications/:id/movements` | Admin, Médico | Registra entrada o dispensación. |
+| `GET` | `/api/pharmacy/movements` | Todos | Lista movimientos recientes. |
+
+### Notificaciones, auditoría y apoyo
+
+| Método | Ruta | Roles | Descripción |
+| --- | --- | --- | --- |
+| `GET` | `/api/notifications?unread=1` | Todos | Lista notificaciones internas. |
+| `PATCH` | `/api/notifications/:id/read` | Todos | Marca una notificación como leída. |
+| `POST` | `/api/notifications/read-all` | Todos | Marca todas como leídas. |
+| `GET` | `/api/audit` | Admin | Últimas acciones registradas. |
+| `GET` | `/api/doctors` | Todos | Lista médicos y disponibilidad. |
+| `GET` | `/api/dashboard/summary` | Todos | Indicadores, cola, médicos, camas y servicios. |
+| `GET` | `/api/health` | Público | Estado del servicio y conexión a PostgreSQL. |
 
 ### Ejemplo de registro de emergencia
 
@@ -444,6 +502,12 @@ Si se omite `episodeId`, el backend crea automáticamente un episodio de urgenci
 - Un episodio ya cerrado no puede recibir una nueva emergencia.
 - Un episodio no puede tener más de una emergencia.
 - La edad del paciente se calcula en el backend y se devuelve lista para la interfaz.
+- Una cama solo puede tener una hospitalización activa y un paciente solo puede estar hospitalizado una vez.
+- El alta libera la cama y cierra el episodio de hospitalización.
+- Una solicitud de laboratorio completada requiere un resultado.
+- Una dispensación no puede dejar el stock en negativo; la actualización se hace con bloqueo de fila.
+- Cuando el stock queda en o por debajo del mínimo se genera una notificación interna.
+- Las acciones principales registran auditoría con usuario, acción, módulo, recurso y fecha/hora.
 
 ---
 
@@ -534,13 +598,25 @@ npm --prefix server run db:reset
 7. **Verificación del episodio**
    - Volver al detalle del paciente y confirmar que el episodio quedó cerrado.
 
-8. **Rol médico**
-   - Ingresar como **Médico**.
-   - Confirmar que no puede registrar pacientes, pero sí reclasificar, asignar y finalizar.
+8. **Hospitalización**
+   - Abrir **Hospitalización** como **Admisiones**.
+   - Ingresar un paciente en una cama disponible.
+   - Trasladarlo a otra cama y registrar el alta.
 
-9. **Responsive**
-   - Reducir la ventana o usar la vista móvil.
-   - Abrir el menú lateral y mostrar el tablero adaptado.
+9. **Laboratorio y farmacia**
+   - Como **Médico**, abrir **Laboratorio**, crear una solicitud y registrar un resultado.
+   - Abrir **Farmacia**, registrar una salida y comprobar la alerta de inventario bajo.
+
+10. **Notificaciones y auditoría**
+    - Abrir **Notificaciones** y marcar los avisos como leídos.
+    - Como **Administrador**, abrir **Auditoría** y revisar las acciones registradas.
+
+11. **Rol médico**
+    - Confirmar que no puede registrar pacientes, pero sí reclasificar, asignar, finalizar y registrar atenciones.
+
+12. **Responsive**
+    - Reducir la ventana o usar la vista móvil.
+    - Abrir el menú lateral y mostrar el tablero adaptado.
 
 ---
 
@@ -557,17 +633,14 @@ npm --prefix server run db:reset
 
 ---
 
-## Preparado para los siguientes sprints
+## Puntos de extensión
 
-La primera entrega deja varios puntos de extensión:
+La versión final deja varios puntos de crecimiento sin cambiar la arquitectura:
 
-- `episodes.type` ya contempla `hospitalizacion`.
-- `emergencies.notes` está disponible para observaciones clínicas.
-- `users.specialty` y `users.active` permiten crecer el catálogo de médicos.
 - `DOCTOR_CAPACITY` permite evolucionar la exclusividad del recurso sin cambiar la API.
 - El módulo `dashboard` centraliza los indicadores para futuras métricas.
-- La estructura modular del backend facilita añadir módulos de hospitalización, farmacia o facturación.
-- El flujo de estados de emergencia puede extenderse con nuevas transiciones y auditoría.
+- La estructura modular del backend facilita añadir facturación o proveedores si se requieren.
+- El flujo de estados puede extenderse con nuevas transiciones y reglas de negocio.
 - El diseño responsive y los componentes compartidos permiten añadir nuevas pantallas sin rehacer el sistema visual.
 
 ---

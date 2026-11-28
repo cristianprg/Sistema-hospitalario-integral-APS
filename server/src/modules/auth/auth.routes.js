@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import { env } from '../../config/env.js';
 import { query } from '../../db/pool.js';
 import { requireAuth } from '../../middleware/auth.js';
+import { recordAudit } from '../../utils/audit.js';
 import { asyncHandler, HttpError } from '../../utils/errors.js';
 import { requireText } from '../../utils/validation.js';
 
@@ -49,6 +50,15 @@ router.post(
       env.jwtSecret,
       { expiresIn: env.jwtExpiresIn },
     );
+
+    await recordAudit({
+      user: { id: user.id, username: user.username },
+      action: 'Inició sesión',
+      module: 'autenticación',
+      resource: 'user',
+      resourceId: user.id,
+      detail: `Rol ${user.role}`,
+    });
 
     res.json({ token, user: serializeUser(user) });
   }),

@@ -18,7 +18,11 @@ const PATIENT_SELECT = `
     p.allergies,
     p.created_at AS "createdAt",
     p.updated_at AS "updatedAt",
-    COALESCE(ep.open_episodes, 0)::int AS "openEpisodes"
+    COALESCE(ep.open_episodes, 0)::int AS "openEpisodes",
+    h.id AS "hospitalizationId",
+    h.admitted_at AS "admittedAt",
+    b.code AS "bedCode",
+    r.name AS "roomName"
   FROM patients p
   LEFT JOIN (
     SELECT patient_id, COUNT(*)::int AS open_episodes
@@ -26,6 +30,10 @@ const PATIENT_SELECT = `
     WHERE status = 'abierto'
     GROUP BY patient_id
   ) ep ON ep.patient_id = p.id
+  LEFT JOIN hospitalizations h
+    ON h.patient_id = p.id AND h.status = 'activa'
+  LEFT JOIN beds b ON b.id = h.bed_id
+  LEFT JOIN rooms r ON r.id = b.room_id
 `;
 
 export async function listPatients({ search = '', limit = 200 } = {}) {
